@@ -17,7 +17,6 @@ import { after, test } from "node:test"
 const root = await mkdtemp(join(tmpdir(), "inbox-incoming-"))
 process.env.PASEO_HOME = root
 const dir = join(root, "inbox", "incoming")
-const failed = join(dir, "failed")
 await mkdir(dir, { recursive: true })
 const { startIncoming } = await import("../server/incoming.ts")
 const { list } = await import("../server/store.ts")
@@ -36,7 +35,10 @@ async function scanOnce() {
   incoming.stop()
 }
 
-const pending = async () => (await readdir(dir)).filter((f) => f !== "failed")
+const pending = async () =>
+  (await readdir(dir)).filter((f) => !f.endsWith(".failed"))
+const failedFiles = async () =>
+  (await readdir(dir)).filter((f) => f.endsWith(".failed")).sort()
 
 test("add files an item with no agent", async () => {
   await put("001", { op: "add", title: "First", dedupeKey: "k1" })
@@ -66,14 +68,22 @@ test("resolve by dedupeKey closes the item", async () => {
   assert.equal(item.resolution?.text, "Done")
 })
 
-test("a bad file moves to failed/", async () => {
+test("a bad file is renamed to .failed in place", async () => {
   await put("004", "not json")
   await put("005", { op: "add" })
   await scanOnce()
-  assert.deepEqual((await readdir(failed)).sort(), ["004.json", "005.json"])
-  assert.equal(await readFile(join(failed, "004.json"), "utf8"), "not json")
+  assert.deepEqual(await failedFiles(), ["004.json.failed", "005.json.failed"])
+  assert.equal(await readFile(join(dir, "004.json.failed"), "utf8"), "not json")
   assert.deepEqual(await pending(), [])
   assert.equal((await list()).length, 1)
+})
+
+test("a second bad file with the same name gets a unique .failed name", async () => {
+  await put("004", "still not json")
+  await scanOnce()
+  const again = (await failedFiles()).filter((f) => f.startsWith("004.json."))
+  assert.equal(again.length, 2)
+  assert.equal(await readFile(join(dir, "004.json.failed"), "utf8"), "not json")
 })
 
 test("a symlinked request is not followed", async () => {
@@ -82,20 +92,20 @@ test("a symlinked request is not followed", async () => {
   await symlink(target, join(dir, "006.json"))
   await scanOnce()
   assert.equal((await list()).length, 1)
-  assert.ok((await lstat(join(failed, "006.json"))).isSymbolicLink())
+  assert.ok((await lstat(join(dir, "006.json.failed"))).isSymbolicLink())
   assert.ok((await lstat(target)).isFile())
 })
 
-test("a symlinked failed/ is refused", async () => {
-  const elsewhere = join(root, "elsewhere")
-  await mkdir(elsewhere)
-  await rm(failed, { recursive: true })
-  await symlink(elsewhere, failed)
-  await put("007", "not json")
+test("a file left .processing by a crash becomes .failed, not retried", async () => {
+  const left = "009.json.0b9c1c3e-6a3e-4c55-9d3a-2f1f5f0e8a11.processing"
+  await writeFile(
+    join(dir, left),
+    JSON.stringify({ op: "add", title: "Crash" })
+  )
   await scanOnce()
-  assert.deepEqual(await readdir(elsewhere), [])
-  assert.equal((await pending()).length, 1)
-  await rm(failed)
+  assert.ok((await failedFiles()).includes("009.json.failed"))
+  assert.equal((await list()).length, 1)
+  assert.deepEqual(await pending(), [])
 })
 
 test("the watcher picks up a new file", async () => {

@@ -30,7 +30,7 @@ A new item sends a push notification on Paseo 0.18+ (nothing on older versions).
 
 ## File items from a script
 
-A script without an agent can add and resolve items. Write one JSON request to a `.tmp` file in `$PASEO_HOME/inbox/incoming/` (default `~/.paseo/inbox/incoming/`), then rename it to `.json`. The plugin handles files in name order and deletes each one. A bad file moves to `incoming/failed/`.
+A script without an agent can add and resolve items. Write one JSON request to a `.tmp` file in `$PASEO_HOME/inbox/incoming/` (default `~/.paseo/inbox/incoming/`), then rename it to `.json`. The plugin handles files in name order and deletes each one. A bad request is renamed to `<name>.json.failed` in the same folder and is not tried again.
 
 ```bash
 INBOX="${PASEO_HOME:-$HOME/.paseo}/inbox/incoming"

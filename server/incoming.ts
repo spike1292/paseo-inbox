@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { constants, watch } from "node:fs"
+import { constants, existsSync, watch } from "node:fs"
 import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
@@ -12,7 +12,6 @@ const DIR = join(
   "inbox",
   "incoming"
 )
-const FAILED = join(DIR, "failed")
 
 const requestSchema = z.discriminatedUnion("op", [
   z.object({
@@ -79,15 +78,25 @@ async function handle(path: string) {
   })
 }
 
-/** Moves a claimed file into failed/, which must be a real directory. */
+/** Renames a claimed file in place to <name>.failed, never overwriting one. */
 async function quarantine(claimed: string, file: string) {
-  await mkdir(FAILED).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== "EEXIST") throw error
-  })
-  if (!(await lstat(FAILED)).isDirectory()) {
-    throw new Error(`${FAILED} is not a real directory`)
+  const target = join(DIR, `${file}.failed`)
+  await rename(
+    claimed,
+    existsSync(target) ? join(DIR, `${file}.${randomUUID()}.failed`) : target
+  )
+}
+
+/** Fails any file a crash left half-handled; it may already have been applied. */
+async function failLeftovers() {
+  for (const name of await readdir(DIR)) {
+    const match = /^(.+\.json)\.[0-9a-f-]{36}\.processing$/.exec(name)
+    if (!match) continue
+    console.error(`[inbox] ${name} was left by a crash; not retrying it`)
+    await quarantine(join(DIR, name), match[1]).catch((error) =>
+      console.error(`[inbox] could not rename ${name}`, error)
+    )
   }
-  await rename(claimed, join(FAILED, file))
 }
 
 /** Watches the drop folder so scripts can add and resolve items. */
@@ -134,6 +143,7 @@ export function startIncoming() {
   }
 
   const scanned = mkdir(DIR, { recursive: true })
+    .then(failLeftovers)
     .then(() => {
       if (stopped) return
       watcher = watch(DIR, () => void scan())
