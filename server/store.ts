@@ -8,7 +8,7 @@ import {
   type InboxItem,
   type InboxResolution,
   itemSchema,
-} from "../shared/inbox"
+} from "../shared/inbox.ts"
 
 const FILE = join(
   process.env.PASEO_HOME ?? join(homedir(), ".paseo"),
