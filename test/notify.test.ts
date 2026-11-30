@@ -117,3 +117,13 @@ test("silent sends nothing", async () => {
   await notifyItem({ send: async () => void calls++ }, item, undefined, "silent")
   assert.equal(calls, 0)
 })
+
+test("an item without an agent sends no open target", async () => {
+  const sent: object[] = []
+  await notifyItem(
+    { send: async (n) => void sent.push(n) },
+    { ...item, agentId: "" },
+    undefined
+  )
+  assert.equal("open" in sent[0], false)
+})

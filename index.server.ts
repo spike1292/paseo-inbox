@@ -1,4 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server"
+import { startIncoming } from "./server/incoming"
 import { enqueue, resumeQueued } from "./server/delivery"
 import { type Notifications, setNotifications } from "./server/notify"
 import { list, remove, resolve, update, watch } from "./server/store"
@@ -18,6 +19,7 @@ import {
 } from "./shared/inbox"
 
 export default function contribute(server: PluginServerContext) {
+  const incoming = startIncoming()
   setNotifications(
     (server as { notifications?: Notifications }).notifications
   )
@@ -112,6 +114,7 @@ export default function contribute(server: PluginServerContext) {
   })
 
   return () => {
+    incoming.stop()
     removeHook()
     setNotifications(undefined)
   }

@@ -84,6 +84,7 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
   const { theme, styles, host, navigation } = ctx
   const toast = useToast()
   const [busy, setBusy] = useState(false)
+  const hasAgent = Boolean(item.agentId)
   const composers = useComposers({ agentId: item.agentId })
   const act = useRpc(runAction)
   const edited = useRpc(markEdited)
@@ -110,7 +111,7 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
       await composer.focus()
       return
     }
-    if (navigation) {
+    if (navigation && hasAgent) {
       navigation.openAgent({ agentId: item.agentId, serverId: host.id })
       return
     }
@@ -118,52 +119,62 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
     throw new Error("This Paseo client can't open agents")
   }
 
-  const meta = [item.source, item.agentTitle ?? item.agentId.slice(0, 8)]
+  const meta = [
+    item.source,
+    hasAgent ? (item.agentTitle ?? item.agentId.slice(0, 8)) : null,
+  ]
     .filter(Boolean)
     .concat(relative(item.createdAt))
   const body = bodyMarkdown(item)
 
+  const header = (hovered: boolean | undefined) => (
+    <>
+      <View style={styles.cardTop}>
+        <Text style={styles.cardTitle}>{item.title}</Text>
+        {item.updatedAt !== item.createdAt && open && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>Updated</Text>
+          </View>
+        )}
+        {hasAgent && (
+          <Icon
+            name="ArrowUpRight"
+            size={15}
+            color={
+              hovered ? theme.colors.foreground : theme.colors.foregroundMuted
+            }
+          />
+        )}
+      </View>
+      <View style={styles.meta}>
+        {meta.map((part, index) => (
+          <View key={`${index}-${part}`} style={styles.meta}>
+            {index > 0 && <Text style={styles.metaDot}>·</Text>}
+            <Text style={styles.metaText}>{part}</Text>
+          </View>
+        ))}
+      </View>
+    </>
+  )
+
   return (
     <View style={styles.card}>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={`Open the conversation for ${item.title}`}
-        onPress={() => void guard(() => openChat(false))}
-        style={(state: PressableStateCallbackType & { hovered?: boolean }) => [
-          styles.cardHeader,
-          state.hovered && styles.cardHeaderHover,
-        ]}
-      >
-        {(state: PressableStateCallbackType & { hovered?: boolean }) => (
-          <>
-            <View style={styles.cardTop}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.updatedAt !== item.createdAt && open && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>Updated</Text>
-                </View>
-              )}
-              <Icon
-                name="ArrowUpRight"
-                size={15}
-                color={
-                  state.hovered
-                    ? theme.colors.foreground
-                    : theme.colors.foregroundMuted
-                }
-              />
-            </View>
-            <View style={styles.meta}>
-              {meta.map((part, index) => (
-                <View key={`${index}-${part}`} style={styles.meta}>
-                  {index > 0 && <Text style={styles.metaDot}>·</Text>}
-                  <Text style={styles.metaText}>{part}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-      </Pressable>
+      {hasAgent ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open the conversation for ${item.title}`}
+          onPress={() => void guard(() => openChat(false))}
+          style={(
+            state: PressableStateCallbackType & { hovered?: boolean }
+          ) => [styles.cardHeader, state.hovered && styles.cardHeaderHover]}
+        >
+          {(state: PressableStateCallbackType & { hovered?: boolean }) =>
+            header(state.hovered)
+          }
+        </Pressable>
+      ) : (
+        <View style={styles.cardHeader}>{header(false)}</View>
+      )}
       {open && item.deliveryError && (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{item.deliveryError}</Text>
@@ -193,6 +204,7 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
       )}
       <View style={styles.actions}>
         {open &&
+          hasAgent &&
           item.actions.map((action, index) => (
             <Button
               key={action.id}
@@ -215,7 +227,7 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
               }
             />
           ))}
-        {open && (
+        {open && hasAgent && (
           <Button
             text="Edit"
             icon="Pencil"
@@ -231,15 +243,17 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
           />
         )}
         <View style={styles.spacer} />
-        <Button
-          text="Open chat"
-          icon="MessageSquare"
-          variant="ghost"
-          disabled={busy}
-          styles={styles}
-          theme={theme}
-          onPress={() => void guard(() => openChat(false))}
-        />
+        {hasAgent && (
+          <Button
+            text="Open chat"
+            icon="MessageSquare"
+            variant="ghost"
+            disabled={busy}
+            styles={styles}
+            theme={theme}
+            onPress={() => void guard(() => openChat(false))}
+          />
+        )}
         {open ? (
           <Button
             text="Dismiss"
