@@ -19,7 +19,7 @@ import {
 } from "./shared/inbox"
 
 export default function contribute(server: PluginServerContext) {
-  const stopIncoming = startIncoming()
+  const incoming = startIncoming()
   setNotifications(
     (server as { notifications?: Notifications }).notifications
   )
@@ -114,7 +114,7 @@ export default function contribute(server: PluginServerContext) {
   })
 
   return () => {
-    stopIncoming()
+    incoming.stop()
     removeHook()
     setNotifications(undefined)
   }

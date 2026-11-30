@@ -127,50 +127,54 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
     .concat(relative(item.createdAt))
   const body = bodyMarkdown(item)
 
+  const header = (hovered: boolean | undefined) => (
+    <>
+      <View style={styles.cardTop}>
+        <Text style={styles.cardTitle}>{item.title}</Text>
+        {item.updatedAt !== item.createdAt && open && (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>Updated</Text>
+          </View>
+        )}
+        {hasAgent && (
+          <Icon
+            name="ArrowUpRight"
+            size={15}
+            color={
+              hovered ? theme.colors.foreground : theme.colors.foregroundMuted
+            }
+          />
+        )}
+      </View>
+      <View style={styles.meta}>
+        {meta.map((part, index) => (
+          <View key={`${index}-${part}`} style={styles.meta}>
+            {index > 0 && <Text style={styles.metaDot}>·</Text>}
+            <Text style={styles.metaText}>{part}</Text>
+          </View>
+        ))}
+      </View>
+    </>
+  )
+
   return (
     <View style={styles.card}>
-      <Pressable
-        disabled={!hasAgent}
-        accessibilityRole="link"
-        accessibilityLabel={`Open the conversation for ${item.title}`}
-        onPress={() => void guard(() => openChat(false))}
-        style={(state: PressableStateCallbackType & { hovered?: boolean }) => [
-          styles.cardHeader,
-          state.hovered && styles.cardHeaderHover,
-        ]}
-      >
-        {(state: PressableStateCallbackType & { hovered?: boolean }) => (
-          <>
-            <View style={styles.cardTop}>
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              {item.updatedAt !== item.createdAt && open && (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>Updated</Text>
-                </View>
-              )}
-              {hasAgent && (
-                <Icon
-                  name="ArrowUpRight"
-                  size={15}
-                  color={
-                    state.hovered
-                      ? theme.colors.foreground
-                      : theme.colors.foregroundMuted
-                  }
-                />
-              )}
-            </View>
-            <View style={styles.meta}>
-              {meta.map((part, index) => (
-                <View key={`${index}-${part}`} style={styles.meta}>
-                  {index > 0 && <Text style={styles.metaDot}>·</Text>}
-                  <Text style={styles.metaText}>{part}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        )}
-      </Pressable>
+      {hasAgent ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Open the conversation for ${item.title}`}
+          onPress={() => void guard(() => openChat(false))}
+          style={(
+            state: PressableStateCallbackType & { hovered?: boolean }
+          ) => [styles.cardHeader, state.hovered && styles.cardHeaderHover]}
+        >
+          {(state: PressableStateCallbackType & { hovered?: boolean }) =>
+            header(state.hovered)
+          }
+        </Pressable>
+      ) : (
+        <View style={styles.cardHeader}>{header(false)}</View>
+      )}
       {open && item.deliveryError && (
         <View style={styles.errorBox}>
           <Text style={styles.errorText}>{item.deliveryError}</Text>

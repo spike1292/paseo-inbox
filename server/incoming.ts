@@ -1,5 +1,6 @@
-import { watch } from "node:fs"
-import { mkdir, readdir, readFile, rename, unlink } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { constants, watch } from "node:fs"
+import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { z } from "zod"
@@ -11,6 +12,7 @@ const DIR = join(
   "inbox",
   "incoming"
 )
+const FAILED = join(DIR, "failed")
 
 const requestSchema = z.discriminatedUnion("op", [
   z.object({
@@ -35,8 +37,18 @@ const requestSchema = z.discriminatedUnion("op", [
     .refine((r) => r.id || r.dedupeKey, "Pass an id or a dedupeKey"),
 ])
 
+async function read(path: string) {
+  if (!(await lstat(path)).isFile()) throw new Error("not a regular file")
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    return await file.readFile("utf8")
+  } finally {
+    await file.close()
+  }
+}
+
 async function handle(path: string) {
-  const request = requestSchema.parse(JSON.parse(await readFile(path, "utf8")))
+  const request = requestSchema.parse(JSON.parse(await read(path)))
   if (request.op === "add") {
     const { item, previous } = await add({
       title: request.title,
@@ -67,48 +79,63 @@ async function handle(path: string) {
   })
 }
 
-let running = false
-let again = false
-
-async function scan() {
-  if (running) {
-    again = true
-    return
+/** Moves a claimed file into failed/, which must be a real directory. */
+async function quarantine(claimed: string, file: string) {
+  await mkdir(FAILED).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error
+  })
+  if (!(await lstat(FAILED)).isDirectory()) {
+    throw new Error(`${FAILED} is not a real directory`)
   }
-  running = true
-  try {
-    do {
-      again = false
-      const files = (await readdir(DIR)).filter((f) => f.endsWith(".json"))
-      for (const file of files.sort()) {
-        const path = join(DIR, file)
-        try {
-          await handle(path)
-          await unlink(path)
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") continue
-          console.error(`[inbox] bad incoming file ${file}`, error)
-          await mkdir(join(DIR, "failed"), { recursive: true })
-          await rename(path, join(DIR, "failed", file)).catch((moveError) =>
-            console.error(`[inbox] could not move ${file}`, moveError)
-          )
-        }
-      }
-    } while (again)
-  } catch (error) {
-    console.error("[inbox] incoming scan failed", error)
-  } finally {
-    running = false
-  }
+  await rename(claimed, join(FAILED, file))
 }
 
 /** Watches the drop folder so scripts can add and resolve items. */
 export function startIncoming() {
-  let closed = false
+  let stopped = false
+  let running = false
+  let again = false
   let watcher: ReturnType<typeof watch> | undefined
-  mkdir(DIR, { recursive: true })
+
+  async function scan() {
+    if (running) {
+      again = true
+      return
+    }
+    running = true
+    try {
+      do {
+        again = false
+        const files = (await readdir(DIR)).filter((f) => f.endsWith(".json"))
+        for (const file of files.sort()) {
+          if (stopped) return
+          const claimed = join(DIR, `${file}.${randomUUID()}.processing`)
+          try {
+            await rename(join(DIR, file), claimed)
+          } catch {
+            continue
+          }
+          try {
+            await handle(claimed)
+            await unlink(claimed)
+          } catch (error) {
+            console.error(`[inbox] bad incoming file ${file}`, error)
+            await quarantine(claimed, file).catch((moveError) =>
+              console.error(`[inbox] left ${claimed} in place`, moveError)
+            )
+          }
+        }
+      } while (again && !stopped)
+    } catch (error) {
+      console.error("[inbox] incoming scan failed", error)
+    } finally {
+      running = false
+    }
+  }
+
+  const scanned = mkdir(DIR, { recursive: true })
     .then(() => {
-      if (closed) return
+      if (stopped) return
       watcher = watch(DIR, () => void scan())
       watcher.on("error", (error) =>
         console.error("[inbox] incoming watcher failed", error)
@@ -116,8 +143,12 @@ export function startIncoming() {
       return scan()
     })
     .catch((error) => console.error("[inbox] could not watch", DIR, error))
-  return () => {
-    closed = true
-    watcher?.close()
+
+  return {
+    scanned,
+    stop() {
+      stopped = true
+      watcher?.close()
+    },
   }
 }

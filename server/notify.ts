@@ -6,7 +6,7 @@ export interface Notifications {
     title: string
     body: string
     key: string
-    open: { type: "agent"; agentId: string }
+    open?: { type: "agent"; agentId: string }
   }): unknown
 }
 
@@ -49,7 +49,7 @@ export async function notifyItem(
       title: item.title,
       body,
       key: `inbox:${item.id}:${item.revision}`,
-      open: { type: "agent", agentId: item.agentId },
+      ...(item.agentId && { open: { type: "agent", agentId: item.agentId } }),
     })
   } catch (error) {
     console.warn("[inbox] push notification failed", error)
