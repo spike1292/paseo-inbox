@@ -1,5 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server"
 import { startIncoming } from "./server/incoming"
+import { dismiss, press, startRequests } from "./server/requests"
 import { enqueue, resumeQueued } from "./server/delivery"
 import { type Notifications, setNotifications } from "./server/notify"
 import { list, remove, resolve, update, watch } from "./server/store"
@@ -20,6 +21,7 @@ import {
 
 export default function contribute(server: PluginServerContext) {
   const incoming = startIncoming()
+  const requests = startRequests()
   setNotifications(
     (server as { notifications?: Notifications }).notifications
   )
@@ -49,34 +51,7 @@ export default function contribute(server: PluginServerContext) {
   })
 
   server.handle(runAction, async ({ id, actionId, revision }, { paseo }) => {
-    // Check and resolve in one store write, against the revision the card
-    // showed, so a press can't act on an item that changed underneath it
-    // (for example a dedupe refresh that swapped the agent or the messages).
-    const resolved = await update(id, (item) => {
-      if (item.status !== "open") throw new Error("This item is already closed")
-      if (item.revision !== revision) {
-        throw new Error(
-          "This item changed since you opened it. Check the updated card and choose again."
-        )
-      }
-      const action = item.actions.find((other) => other.id === actionId)
-      if (!action) throw new Error("That action no longer exists")
-      return {
-        ...item,
-        status: "done",
-        deliveryError: null,
-        resolution: {
-          kind: "action",
-          actionId,
-          label: action.label,
-          text: `[Inbox: ${item.title}]\n\n${action.message}`,
-          // Sent by the per-agent delivery chain, as a steer that never interrupts.
-          delivery: "queued",
-          deliveredAt: null,
-          at: new Date().toISOString(),
-        },
-      }
-    })
+    const resolved = await press(id, actionId, revision)
     enqueue(paseo, resolved)
     return { item: resolved }
   })
@@ -90,14 +65,7 @@ export default function contribute(server: PluginServerContext) {
     }),
   }))
 
-  server.handle(dismissItem, async ({ id }) => ({
-    item: await resolve(id, "dismissed", {
-      kind: "dismissed",
-      actionId: null,
-      label: null,
-      text: null,
-    }),
-  }))
+  server.handle(dismissItem, async ({ id }) => ({ item: await dismiss(id) }))
 
   server.handle(reopenItem, async ({ id }) => ({
     item: await update(id, (item) => ({
@@ -115,6 +83,7 @@ export default function contribute(server: PluginServerContext) {
 
   return () => {
     incoming.stop()
+    requests.stop()
     removeHook()
     setNotifications(undefined)
   }

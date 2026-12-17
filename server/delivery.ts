@@ -1,6 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server"
 import type { InboxItem } from "../shared/inbox"
-import { list, update } from "./store"
+import { list, update } from "./store.ts"
 
 type PaseoApi = PluginHandlerContext["paseo"]
 type AgentRef = ReturnType<PaseoApi["agents"]["ref"]>
@@ -125,8 +125,15 @@ export function enqueue(paseo: PaseoApi, item: InboxItem) {
   })
 }
 
+let lastPaseo: PaseoApi | undefined
+
+export function enqueueLater(item: InboxItem) {
+  if (lastPaseo) enqueue(lastPaseo, item)
+}
+
 /** Re-sends presses that were still pending when the plugin last stopped. */
 export async function resumeQueued(paseo: PaseoApi) {
+  lastPaseo = paseo
   if (resumed) return
   resumed = true
   const pending = (await list())

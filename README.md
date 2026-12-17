@@ -45,6 +45,18 @@ mv "$INBOX/002.tmp" "$INBOX/002.json"
 
 `add` takes the same fields as `inbox_add` except `actions` and `draft` (`title`, `body`, `links`, `source`, `dedupeKey`, `notify`). `resolve` takes `id` or `dedupeKey`, and an optional `note`.
 
+## Press a button from another plugin
+
+Another plugin (or a script) can press an item's button. Write one press per file to a `.tmp` name in `$PASEO_HOME/inbox/requests/` (default `~/.paseo/inbox/requests/`), then rename it to end in `.json`. The plugin applies it exactly like a press in the Inbox screen: the item resolves and the button's message is queued for the agent. Then it deletes the file. A bad or stale file (unknown item, unknown action, item no longer open, changed revision) is logged and deleted.
+
+```json
+{"itemId": "<item id>", "actionId": "<action id>"}
+{"itemId": "<item id>", "actionId": "<action id>", "revision": 3}
+{"itemId": "<item id>", "dismiss": true}
+```
+
+The first presses the action. The second also refuses the press when the item's `revision` changed since you read it. The third dismisses the item without an answer. Item ids, action ids and revisions are in `$PASEO_HOME/inbox/items.json`.
+
 ## Development
 
 ```bash
