@@ -19,8 +19,12 @@ Every agent except background helpers gets three tools and a short instruction o
 
 The instruction tells agents to file items only for decisions they can't make or facts they can't check themselves. You can also name the tools in your own prompts and schedules to control exactly when items are filed and what the buttons say.
 
+## Other clients and hosts
+
+The plugin also publishes open items and recent history on a hidden workspace titled "Inbox" (the carrier), and takes button presses written to it. A client connected to several hosts, such as a dashboard plugin, can read and answer every host's Inbox from there. Only button labels are published, not the messages they send.
+
 ## Data and limits
 
-Items are stored on the daemon machine in `inbox/items.json` under the Paseo home directory. The plugin itself sends nothing over the network. Item contents do pass through your agents: what an agent files comes from its own conversation, and the tool results and button messages become part of the agent's conversation with its provider.
+Items are stored on the daemon machine in `inbox/items.json` under the Paseo home directory, and the open items and recent history are copied into the carrier workspace's metadata on the same daemon. The plugin itself sends nothing over the network. Item contents do pass through your agents: what an agent files comes from its own conversation, and the tool results and button messages become part of the agent's conversation with its provider.
 
 Buttons can only reach an agent that still exists on the daemon. If an agent was removed, the item reopens with an error and you can use Open chat or Dismiss instead.

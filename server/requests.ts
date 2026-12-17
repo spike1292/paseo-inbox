@@ -58,6 +58,16 @@ export function dismiss(id: string) {
   })
 }
 
+/** Closes an item after the person chose to reply in the chat instead. */
+export function markEdited(id: string) {
+  return resolve(id, "done", {
+    kind: "edit",
+    actionId: null,
+    label: "Replied in chat",
+    text: null,
+  })
+}
+
 async function handle(path: string) {
   const text = await readFile(path, "utf8")
   await unlink(path)
