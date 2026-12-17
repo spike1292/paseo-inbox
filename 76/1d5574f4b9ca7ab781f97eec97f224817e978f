@@ -1,0 +1,27 @@
+README.md
+  s_5fe1bf00cb5b68::t_324848d08fe2fe 48-59
+index.server.ts
+  s_5fe1bf00cb5b68::t_557d4a1ffa2f56 3,24,54,68,86
+server/delivery.ts
+  s_5fe1bf00cb5b68::t_33aa316984416b 3,128-133,136
+server/requests.ts
+  s_5fe1bf00cb5b68::t_ea86be8e4f6381 1-124
+test/requests.test.ts
+  s_5fe1bf00cb5b68::t_bdd525edd83465 1-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "761d5574f4b9ca7ab781f97eec97f224817e978f",
+  "prompts": {},
+  "sessions": {
+    "s_5fe1bf00cb5b68": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ea90f768-cc28-4116-b2a4-23e74e1f5a7f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
