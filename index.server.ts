@@ -33,8 +33,9 @@ export default function contribute(server: PluginServerContext) {
   const incoming = startIncoming()
   const requests = startRequests()
   const carrier = startCarrier({ deliver: enqueueLater })
-  // The SDK hands the plugin a Paseo handle only inside hooks, handlers and
-  // tools, so the carrier starts on the first of those after a start.
+  // The SDK (0.21.3) hands the plugin a Paseo handle only inside hooks,
+  // handlers, tools and provider calls; it has no start-up hook. So the
+  // carrier starts on the first of those after a start (see the README).
   const connect = (paseo: PluginHandlerContext["paseo"]) => {
     void resumeQueued(paseo)
     void carrier.attach(paseo)

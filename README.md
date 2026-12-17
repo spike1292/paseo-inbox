@@ -61,9 +61,11 @@ The first presses the action. The second also refuses the press when the item's 
 
 A plugin client can only call its own host's plugin RPC, but every client sees every host's workspaces and their metadata. So the plugin also publishes the Inbox on a hidden workspace, the carrier, and takes button presses written there. A client connected to several hosts can then merge their Inboxes.
 
-**Carrier.** One workspace per host: `background: true` (hidden from the UI), title "Inbox", directory `$PASEO_HOME/inbox` (default `~/.paseo/inbox`). Its id is kept in `$PASEO_HOME/inbox/carrier.json`. If that workspace is gone or archived, the plugin creates a new one; otherwise it reuses it. The SDK gives a plugin server a Paseo handle only inside a hook, handler or tool call, so the carrier is created (and starts publishing) on the first agent turn, agent open, Inbox screen visit or Inbox tool call after the plugin starts.
+**Carrier.** One workspace per host: `background: true` (hidden from the UI), title "Inbox", directory `$PASEO_HOME/inbox` (default `~/.paseo/inbox`). Its id is kept in `$PASEO_HOME/inbox/carrier.json`. If that workspace is gone or archived, the plugin looks for a live background workspace in that directory that carries the `paseo-inbox.v1` key (one created just before a crash, say) and only creates a new one when there is none. If it finds more than one, it keeps the lowest id, takes the others' presses, and removes their `paseo-inbox.v1` key. Lookup, replacement and the update subscription run one at a time.
 
-**Published state.** After every change, debounced by 500 ms, and once on start, the carrier's metadata key `paseo-inbox.v1` is set to:
+**When it starts.** The SDK (`@getpaseo/plugin` 0.21.3) gives a plugin server a Paseo handle only inside a hook, handler, tool or provider call: there is no start-up hook, and the handle the plugin process holds is not passed to `contribute()`. A write to workspace metadata triggers none of these. So after a daemon or plugin restart the carrier attaches (and starts publishing, watching and polling) on the first agent turn, agent open, Inbox screen visit or Inbox tool call. Until then a press written to the carrier waits there; it is not lost, and it is applied once the carrier attaches. A client can tell a carrier that has not attached since the restart by its `updatedAt`, which is set on every publish.
+
+**Published state.** After every change, debounced by 500 ms, and once on attach, the carrier's metadata key `paseo-inbox.v1` is set to:
 
 ```json
 {
@@ -72,24 +74,27 @@ A plugin client can only call its own host's plugin RPC, but every client sees e
              "links": [{"label": "…", "url": "…"}], "actions": [{"id": "a1", "label": "Approve"}],
              "draft": null, "agentId": "…", "agentTitle": "…"}],
   "history": [{"id": "…", "title": "…", "source": null, "status": "done", "at": "…",
-               "resolution": {"kind": "action", "label": "Approve", "text": "…"}}]
+               "resolution": {"kind": "action", "label": "Approve", "text": null}}]
 }
 ```
 
-- `items`: open items, newest first, at most 50. `body` is cut at 4000 characters. Actions carry no message text.
-- `history`: the last 20 done or dismissed items of the last 14 days, newest first. `resolution.kind` is `action`, `edit`, `dismissed` or `agent`; `text` is cut at 160 characters.
+- `items`: open items, newest first, at most 50. `body` and `draft` are cut at 4000 characters, `title` at 200, link labels at 200; at most 10 links and 4 actions. A link URL over 2048 characters is published as `""`. Actions carry no message text.
+- `history`: the last 20 done or dismissed items of the last 14 days, newest first. `resolution.kind` is `action`, `edit`, `dismissed` or `agent`. `text` is the agent's closing note (kind `agent`, cut at 160 characters) and `null` for every other kind, so a button's message is never published. The state is published again when the oldest entry passes 14 days, also on an idle host.
+- The whole value stays under 256 KiB: past that, the oldest items, then the oldest history entries, are left out.
 
 A failed write is logged and retried on the next change.
 
-**Presses.** To answer, write one top-level key per press on the carrier, `paseo-inbox.press.<random id>`:
+**Presses.** To answer, write one top-level key per press on the carrier, `paseo-inbox.press.<random id>`. Every press names the item `revision` the client displayed:
 
 ```json
 {"itemId": "<id>", "actionId": "<action id>", "revision": 3}
-{"itemId": "<id>", "dismiss": true}
-{"itemId": "<id>", "edited": true}
+{"itemId": "<id>", "dismiss": true, "revision": 3}
+{"itemId": "<id>", "edited": true, "revision": 3}
 ```
 
-The first presses a button (`revision` is optional; when given, a press on a changed item is refused). The second dismisses. The third closes the item as "Replied in chat", like the screen's Edit, for when you answered in the agent's chat. The plugin watches the carrier through the workspace update stream and also reads it every 5 seconds, applies each press like the `requests/` drop box, then sets the key to `null`. A bad or stale press is logged and cleared. Applied press keys are recorded in `carrier.json`, so a press applies once, also across a restart.
+The first presses a button. The second dismisses. The third closes the item as "Replied in chat", like the screen's Edit, for when you answered in the agent's chat. A press without `revision`, or for a closed or changed item, is refused; the open and revision checks run in the same serialized write as the change. Refused, unknown and malformed presses are logged and cleared.
+
+The plugin watches the carrier through the workspace update stream and also reads it every 5 seconds. Both only wake one drain, which reads the carrier's current metadata and handles its presses in key order, one pass at a time. An applied press key is recorded on the item in the same write as the change, so a key read again (a failed clear, a restart) is recognised and cleared without acting twice. If the write fails (a disk error, say), the press is not applied, its key stays on the carrier, and it is retried with backoff (1 s, doubling, up to 60 s). After handling a press the plugin sets its key to `null`.
 
 The carrier needs a host with entity metadata (`entityMetadata`). On an older host the plugin logs this once and works as before without it.
 

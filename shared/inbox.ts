@@ -47,6 +47,12 @@ export const itemSchema = z.object({
   deliveryError: z.string().nullable().default(null),
   /** Bumped on every change. A button press must name the revision it showed. */
   revision: z.number().int().default(0),
+  /**
+   * Carrier press keys applied to this item, written in the same store write
+   * as the change they made, so a replayed key is recognised and never applied
+   * twice. The newest few are kept.
+   */
+  pressKeys: z.array(z.string()).default([]),
 })
 export type InboxItem = z.infer<typeof itemSchema>
 

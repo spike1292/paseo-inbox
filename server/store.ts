@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 import { z } from "zod"
@@ -36,12 +36,24 @@ async function load(): Promise<InboxItem[]> {
   return items
 }
 
+/** The item a change named is not in the Inbox. */
+export class NoSuchItem extends Error {}
+
+/**
+ * Writes the file first and swaps the in-memory state only after the rename
+ * succeeded, so a failed write leaves both on the previous state.
+ */
 async function save(next: InboxItem[]) {
-  items = next
   await mkdir(dirname(FILE), { recursive: true })
-  const tmp = `${FILE}.${process.pid}.tmp`
-  await writeFile(tmp, JSON.stringify({ items: next }, null, 2))
-  await rename(tmp, FILE)
+  const tmp = `${FILE}.${process.pid}.${randomUUID()}.tmp`
+  try {
+    await writeFile(tmp, JSON.stringify({ items: next }, null, 2))
+    await rename(tmp, FILE)
+  } catch (error) {
+    await unlink(tmp).catch(() => {})
+    throw error
+  }
+  items = next
   for (const listener of listeners) listener(next)
 }
 
@@ -125,6 +137,7 @@ export function add(input: NewItem) {
       resolution: null,
       deliveryError: null,
       revision: 0,
+      pressKeys: [],
     }
     return { next: [item, ...current], result: { item, updated: false } }
   })
@@ -136,7 +149,7 @@ export function update(
 ): Promise<InboxItem> {
   return mutate((current) => {
     const found = current.find((item) => item.id === id)
-    if (!found) throw new Error(`No inbox item ${id}`)
+    if (!found) throw new NoSuchItem(`No inbox item ${id}`)
     const item = {
       ...change(found),
       updatedAt: new Date().toISOString(),
@@ -149,13 +162,16 @@ export function update(
   })
 }
 
-export function resolve(
-  id: string,
+type NewResolution = Omit<InboxResolution, "at" | "delivery" | "deliveredAt"> &
+  Partial<Pick<InboxResolution, "delivery">>
+
+/** The item closed with this resolution (no write; use inside `update`). */
+export function resolved(
+  item: InboxItem,
   status: "done" | "dismissed",
-  resolution: Omit<InboxResolution, "at" | "delivery" | "deliveredAt"> &
-    Partial<Pick<InboxResolution, "delivery">>
-) {
-  return update(id, (item) => ({
+  resolution: NewResolution
+): InboxItem {
+  return {
     ...item,
     status,
     deliveryError: null,
@@ -165,7 +181,15 @@ export function resolve(
       ...resolution,
       at: new Date().toISOString(),
     },
-  }))
+  }
+}
+
+export function resolve(
+  id: string,
+  status: "done" | "dismissed",
+  resolution: NewResolution
+) {
+  return update(id, (item) => resolved(item, status, resolution))
 }
 
 /** Finds an item by id, or the newest item with that dedupe key (open first). */
