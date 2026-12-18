@@ -1,0 +1,23 @@
+server/inbox-add-validation.ts
+  s_ee8df094dc5615::t_0f7dd23a73ab8b 1-9
+server/tools.ts
+  s_ee8df094dc5615::t_f30e68a3836b3c 6,23,89-90
+test/inbox-add-validation.test.ts
+  s_ee8df094dc5615::t_fc11a50cfbb52a 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b346e4540995394e41df29ddb91991158ef8a8b4",
+  "prompts": {},
+  "sessions": {
+    "s_ee8df094dc5615": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28a97-aa6a-7420-9205-bd7accde5aa7",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Henk Bakker <github@henkbakker.net>"
+    }
+  }
+}
