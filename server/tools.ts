@@ -3,6 +3,7 @@ import { z } from "zod"
 import type { InboxItem } from "../shared/inbox"
 import { notifyChanged } from "./notify"
 import { add, findItem, list, resolve } from "./store"
+import { inboxAddError } from "./inbox-add-validation"
 
 export const INBOX_INSTRUCTIONS = `## Inbox
 
@@ -19,6 +20,7 @@ chat. The item appears in the person's Inbox in Paseo.
   person's reply when they press it, so write it as a complete instruction
   ("Approved. Send the follow-up as drafted."). Add \`draft\` when the person may
   want to edit a reply instead; it is pre-filled in your chat.
+- An item with no actions and no links must use \`notify: "silent"\`.
 - Pass a stable \`dedupeKey\` (such as "follow-up:jane@acme.com") when a later run
   might raise the same item, so it updates the open item instead of adding another.
 - Use \`notify: "silent"\` for FYI items that need no quick answer (digests,
@@ -84,6 +86,8 @@ export const inboxAdd = defineAgentTool({
       ),
   }),
   async execute(input, { agent }) {
+    const error = inboxAddError(input)
+    if (error) return { text: error, isError: true }
     const { item, updated, previous } = await add({
       title: input.title,
       body: input.body,
