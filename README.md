@@ -16,7 +16,7 @@ Or straight from GitHub:
 paseo plugin add git:seeARMS/paseo-inbox
 ```
 
-Requires Paseo 0.17.0-beta.1 or later.
+Requires Paseo 0.23.0 or later on the host, and app 0.17.0-beta.1 or later.
 
 ## Using it from prompts and schedules
 
@@ -26,7 +26,7 @@ Agents get `inbox_add`, `inbox_list` and `inbox_resolve` automatically. To contr
 
 A button press arrives in the agent's chat as a message starting with `[Inbox: <title>]`.
 
-A new item sends a push notification on Paseo 0.18+ (nothing on older versions). A refresh with the same `dedupeKey` pushes again only when the title or the buttons change. Pass `notify: "silent"` to `inbox_add` for no push. Mute it under Settings → Notifications.
+A new item sends a push notification. A refresh with the same `dedupeKey` pushes again only when the title or the buttons change. Pass `notify: "silent"` to `inbox_add` for no push. Mute it under Settings → Notifications.
 
 ## File items from a script
 
@@ -63,7 +63,7 @@ A plugin client can only call its own host's plugin RPC, but every client sees e
 
 **Carrier.** One workspace per host: `background: true` (hidden from the UI), title "Inbox", directory `$PASEO_HOME/inbox` (default `~/.paseo/inbox`). Its id is kept in `$PASEO_HOME/inbox/carrier.json`. If that workspace is gone or archived, the plugin looks for a live background workspace in that directory that carries the `paseo-inbox.v1` key (one created just before a crash, say) and only creates a new one when there is none. If it finds more than one, it keeps the lowest id, takes the others' presses, and removes their `paseo-inbox.v1` key. Lookup, replacement and the update subscription run one at a time.
 
-**When it starts.** The SDK (`@getpaseo/plugin` 0.21.3) gives a plugin server a Paseo handle only inside a hook, handler, tool or provider call: there is no start-up hook, and the handle the plugin process holds is not passed to `contribute()`. A write to workspace metadata triggers none of these. So after a daemon or plugin restart the carrier attaches (and starts publishing, watching and polling) on the first agent turn, agent open, Inbox screen visit or Inbox tool call. Until then a press written to the carrier waits there; it is not lost, and it is applied once the carrier attaches. A client can tell a carrier that has not attached since the restart by its `updatedAt`, which is set on every publish.
+**When it starts.** The carrier attaches (and starts publishing, watching and polling) when the plugin starts, so a press written to it is applied after a daemon or plugin restart without any agent turn, Inbox visit or tool call. If the first attach fails, the 5 second poll tries again. A client can tell a carrier that has not attached since the restart by its `updatedAt`, which is set on every publish.
 
 **Published state.** After every change, debounced by 500 ms, and once on attach, the carrier's metadata key `paseo-inbox.v1` is set to:
 

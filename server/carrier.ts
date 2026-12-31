@@ -606,7 +606,7 @@ export function startCarrier(options: CarrierOptions = {}) {
   const unwatch = watch(() => schedulePublish())
 
   return {
-    /** Starts the carrier the first time the plugin gets a Paseo handle. */
+    /** Starts the carrier; later calls change nothing. */
     attach(paseo: PaseoApi) {
       return this.attachPort(paseoPort(paseo))
     },
