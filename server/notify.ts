@@ -1,18 +1,9 @@
+import type { PluginNotifications } from "@getpaseo/plugin/server"
 import type { InboxItem } from "../shared/inbox"
 
-// Typed locally: `server.notifications` only exists on Paseo 0.18+.
-export interface Notifications {
-  send(notification: {
-    title: string
-    body: string
-    key: string
-    open?: { type: "agent"; agentId: string }
-  }): unknown
-}
+let notifications: PluginNotifications | undefined
 
-let notifications: Notifications | undefined
-
-export function setNotifications(next: Notifications | undefined) {
+export function setNotifications(next: PluginNotifications | undefined) {
   notifications = next
 }
 
@@ -34,7 +25,7 @@ export function pushReason(
 }
 
 export async function notifyItem(
-  sender: Notifications | undefined,
+  sender: PluginNotifications | undefined,
   item: InboxItem,
   previous: InboxItem | undefined,
   notify?: NotifyMode

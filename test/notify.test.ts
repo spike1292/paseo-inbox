@@ -1,5 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import type {
+  PluginNotificationSendInput,
+  PluginNotifications,
+} from "@getpaseo/plugin/server"
 import type { InboxItem } from "../shared/inbox"
 import { notifyItem, pushReason } from "../server/notify.ts"
 
@@ -13,9 +17,12 @@ const item = {
   actions: [{ id: "a1", label: "Yes", message: "Send it" }],
 } as InboxItem
 
+const fake = (send: (n: PluginNotificationSendInput) => unknown) =>
+  ({ send }) as PluginNotifications
+
 test("a new item sends one notification", async () => {
   const sent: unknown[] = []
-  await notifyItem({ send: async (n) => void sent.push(n) }, item, undefined)
+  await notifyItem(fake(async (n) => void sent.push(n)), item, undefined)
   assert.deepEqual(sent, [
     {
       title: "Send follow-up to Jane?",
@@ -28,9 +35,9 @@ test("a new item sends one notification", async () => {
 
 test("body falls back to the first body line, then the title", async () => {
   const sent: { body: string }[] = []
-  const send = async (n: { body: string }) => void sent.push(n)
-  await notifyItem({ send }, { ...item, agentTitle: null }, undefined)
-  await notifyItem({ send }, { ...item, agentTitle: null, body: "" }, undefined)
+  const sender = fake(async (n) => void sent.push(n))
+  await notifyItem(sender, { ...item, agentTitle: null }, undefined)
+  await notifyItem(sender, { ...item, agentTitle: null, body: "" }, undefined)
   assert.deepEqual(
     sent.map((n) => n.body),
     ["Draft below", "Send follow-up to Jane?"]
@@ -39,26 +46,24 @@ test("body falls back to the first body line, then the title", async () => {
 
 test("a dedupe update with the same question sends nothing", async () => {
   let calls = 0
-  await notifyItem({ send: async () => void calls++ }, item, item)
+  await notifyItem(fake(async () => void calls++), item, item)
   assert.equal(calls, 0)
 })
 
-test("no notifications on the server (Paseo 0.17) is a no-op", async () => {
+test("no notifications on the server is a no-op", async () => {
   await notifyItem(undefined, item, undefined)
 })
 
 test("a rejected or throwing send never throws", async () => {
   await notifyItem(
-    { send: async () => Promise.reject(new Error("rate_limited")) },
+    fake(async () => Promise.reject(new Error("rate_limited"))),
     item,
     undefined
   )
   await notifyItem(
-    {
-      send: () => {
-        throw new Error("boom")
-      },
-    },
+    fake(() => {
+      throw new Error("boom")
+    }),
     item,
     undefined
   )
@@ -102,9 +107,9 @@ test("pushReason: silent never pushes", () => {
 })
 
 test("the key includes the revision", async () => {
-  const sent: { key: string }[] = []
+  const sent: { key?: string }[] = []
   await notifyItem(
-    { send: async (n) => void sent.push(n) },
+    fake(async (n) => void sent.push(n)),
     next({ title: "Other?", revision: 3 }),
     item,
     undefined
@@ -114,14 +119,14 @@ test("the key includes the revision", async () => {
 
 test("silent sends nothing", async () => {
   let calls = 0
-  await notifyItem({ send: async () => void calls++ }, item, undefined, "silent")
+  await notifyItem(fake(async () => void calls++), item, undefined, "silent")
   assert.equal(calls, 0)
 })
 
 test("an item without an agent sends no open target", async () => {
   const sent: object[] = []
   await notifyItem(
-    { send: async (n) => void sent.push(n) },
+    fake(async (n) => void sent.push(n)),
     { ...item, agentId: "" },
     undefined
   )

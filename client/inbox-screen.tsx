@@ -182,7 +182,7 @@ function ItemCard({ item, ctx }: { item: InboxItem; ctx: ScreenContext }) {
       )}
       {body.length > 0 && (
         <View style={styles.bodyText}>
-          <Markdown>{body}</Markdown>
+          <Markdown workspace={item.workspaceId ?? undefined}>{body}</Markdown>
         </View>
       )}
       {!open && (

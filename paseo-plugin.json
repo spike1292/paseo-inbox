@@ -3,7 +3,8 @@
   "name": "Inbox",
   "description": "Agents file action items in an Inbox when they need you; answer with one click or jump into the chat.",
   "requirements": {
-    "paseo": ">=0.17.0-beta.1"
+    "paseo": ">=0.23.0",
+    "app": ">=0.17.0-beta.1"
   },
   "media": [
     "assets/screenshot-open.png",
